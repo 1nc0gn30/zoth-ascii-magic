@@ -4,10 +4,8 @@ const fs = require('fs');
 const http = require('http');
 const { spawn } = require('child_process');
 
-// Linux & VM GPU Safeguards
-app.commandLine.appendSwitch('no-sandbox');
+// Linux & VM GPU Safeguards (Chromium sandbox stays enabled; only shm/display compat flags)
 app.commandLine.appendSwitch('disable-dev-shm-usage');
-app.commandLine.appendSwitch('disable-gpu-sandbox');
 app.commandLine.appendSwitch('enable-features', 'UseOzonePlatform');
 app.commandLine.appendSwitch('ozone-platform', 'x11');
 
@@ -88,6 +86,9 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
     },
     autoHideMenuBar: true,
   });
@@ -133,6 +134,25 @@ function createWindow() {
 
   mainWindow.loadURL(BACKEND_URL);
 
+  // Navigation guard: the window serves the loopback backend only.
+  const isBackendUrl = (url) => {
+    try {
+      const u = new URL(url);
+      return (u.protocol === 'http:' || u.protocol === 'https:') &&
+        (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname.endsWith('.zoth'));
+    } catch {
+      return false;
+    }
+  };
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isBackendUrl(url)) {
+      event.preventDefault();
+      if (url.startsWith('http:') || url.startsWith('https:')) shell.openExternal(url);
+    }
+  });
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    if (!isBackendUrl(url)) event.preventDefault();
+  });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http:') || url.startsWith('https:')) {
       shell.openExternal(url);

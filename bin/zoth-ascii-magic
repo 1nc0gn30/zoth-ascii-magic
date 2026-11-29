@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Zoth ASCII Magic CLI (zoth-ascii-magic v2.7.0)
+Zoth ASCII Magic CLI (zoth-ascii-magic v2.8.0)
 Avant-Garde Image & 3D SDF to 24-Bit TrueColor ASCII, Bayer Dither, Unicode Braille & SVG Vector Synthesizer.
 Engineered by 1nc0gn30 (@1nc0gn30) • NullAI Platform
 """
@@ -253,8 +253,8 @@ def serve_web(port: int):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Zoth ASCII Magic CLI (v2.7.0) — Image & 3D to TrueColor ASCII, Bayer Dither & SVG")
-    parser.add_argument("--version", action="version", version="zoth-ascii-magic 2.7.0")
+    parser = argparse.ArgumentParser(description="Zoth ASCII Magic CLI (v2.8.0) — Image & 3D to TrueColor ASCII, Bayer Dither & SVG")
+    parser.add_argument("--version", action="version", version="zoth-ascii-magic 2.8.0")
     parser.add_argument("--status", action="store_true", help="Print status manifest JSON and exit")
     parser.add_argument("-i", "--image", help="Path to input image (PNG/JPG/WebP)")
     parser.add_argument("-p", "--preset", default="cyberBust", choices=["cyberBust", "liquidChrome", "torus4d", "merkaba", "datamosh", "radar", "sigil"], help="Procedural 3D SDF shader preset")
@@ -274,7 +274,7 @@ def main():
             json.dumps(
                 {
                     "tool": "zoth-ascii-magic",
-                    "version": "2.7.0",
+                    "version": "2.8.0",
                     "status": "ready",
                     "port": 8132,
                     "local_url": "http://127.0.0.1:8132",
@@ -310,7 +310,7 @@ def main():
             json.dumps(
                 {
                     "generator": "zoth-ascii-magic",
-                    "version": "2.7.0",
+                    "version": "2.8.0",
                     "preset": args.preset,
                     "mode": args.mode,
                     "tube": args.tube,

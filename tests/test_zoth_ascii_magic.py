@@ -31,7 +31,7 @@ def test_python_syntax_and_cli_help():
 
     res_ver = subprocess.run([cli, "--version"], capture_output=True, text=True)
     assert res_ver.returncode == 0
-    assert "2.7.0" in res_ver.stdout
+    assert "2.8.0" in res_ver.stdout
 
     res_status = subprocess.run([cli, "--status"], capture_output=True, text=True)
     assert res_status.returncode == 0
@@ -195,3 +195,88 @@ def test_production_guardrails():
     assert "depay" not in lower_html
     assert "license-modal" not in lower_html
     assert "paywall-modal" not in lower_html
+
+
+def _spawn_guarded_server():
+    httpd = ThreadingTCPServer(("127.0.0.1", 0), ZothAsciiMagicHandler)
+    port = httpd.server_address[1]
+    httpd.port = port
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    return httpd, port
+
+
+def _get(port, path, headers=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+
+
+def test_host_allowlist_blocks_evil_host():
+    httpd, port = _spawn_guarded_server()
+    try:
+        code, _, _ = _get(port, "/health", {"Host": "evil.example.com"})
+        assert code == 403
+        code, _, _ = _get(port, "/api/render?preset=sigil", {"Host": "169.254.169.254"})
+        assert code == 403
+        code, _, _ = _get(port, "/", {"Host": "127.0.0.1:%d" % port})
+        assert code == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_cors_echoes_loopback_only():
+    httpd, port = _spawn_guarded_server()
+    try:
+        _, headers, _ = _get(port, "/health", {"Origin": "http://127.0.0.1:3000"})
+        assert headers.get("Access-Control-Allow-Origin") == "http://127.0.0.1:3000"
+        assert headers.get("Vary") == "Origin"
+        _, headers, _ = _get(port, "/health", {"Origin": "https://evil.example.com"})
+        assert "Access-Control-Allow-Origin" not in headers
+        _, headers, _ = _get(port, "/health")
+        assert "Access-Control-Allow-Origin" not in headers
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_render_rejects_malformed_input_with_400():
+    httpd, port = _spawn_guarded_server()
+    try:
+        for bad in ("preset=nope", "mode=nope", "tube=nope", "format=nope", "cols=abc"):
+            code, _, body = _get(port, f"/api/render?{bad}")
+            assert code == 400, bad
+            assert "Traceback" not in body.decode()
+        # Blank value = absent (parse_qs drops it) → default applies, 200.
+        code, _, _ = _get(port, "/api/render?cols=")
+        assert code == 200
+        # Clamp, not error: absurd cols stay within the CPU budget.
+        code, _, body = _get(port, "/api/render?preset=sigil&cols=99999")
+        assert code == 200
+        assert json.loads(body.decode())["cols"] == 160
+        code, _, body = _get(port, "/api/render?preset=sigil&cols=1")
+        assert code == 200
+        assert json.loads(body.decode())["cols"] == 8
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_security_headers_and_neutral_banner():
+    httpd, port = _spawn_guarded_server()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
+            assert r.headers.get("X-Content-Type-Options") == "nosniff"
+            assert r.headers.get("Referrer-Policy") == "no-referrer"
+            assert "Python" not in r.headers.get("Server", "")
+            assert "BaseHTTP" not in r.headers.get("Server", "")
+        code, headers, _ = _get(port, "/api/render?preset=sigil&format=html")
+        assert code == 200
+        assert "frame-ancestors" in headers.get("Content-Security-Policy", "")
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
